@@ -109,7 +109,7 @@ veg_svy_clean |>
   filter(n > 1)
 
 # List of rows to remove
-drop_rows <- c(1, 113, 139)
+drop_rows <- c(2, 41, 130, 131, 156)
 
 # Drop those rows and rename the camera point ID on the other duplicate
 veg_svy_flt <- veg_svy_clean |> 
@@ -130,32 +130,35 @@ glimpse(cam_trp_meta_raw)
 cam_trp_meta_raw |> count(plot.id, plot.type) |> print(n = Inf)
 
 # Clean the metadata
-cam_trp_meta <-  cam_trp_meta_raw |> 
-  rename(new.plot.id = plot.id) |> 
-  # Calculate the old names 
+cam_trp_meta <- cam_trp_meta_raw |> 
   mutate(
-    plot.id = str_replace(new.plot.id, "RO", "RE"),
+    # Match the original survey plot.id (where RO plots were recorded as RE)
+    orig.plot.id = str_replace(plot.id, "RO", "RE"),
     point.id = str_remove(point.id, "[A-Z]{2}\\d{2}_")
   ) |> 
-  # select the columns we need
-  select(plot.id, new.plot.id, point.id, plot.type, plot.id, x, y)
-  
-# View after the cleaning 
-glimpse(cam_trp_meta)
-cam_trp_meta |> count(plot.type) |> print(n = Inf)
-cam_trp_meta |> count(plot.id, new.plot.id) |> print(n = Inf)
-cam_trp_meta |> count(plot.id, point.id) |> filter(n > 1)
+  select(orig.plot.id, point.id, meta.plot.type = plot.type, x, y)
 
-# Join with the veg 
+# Join with the veg survey data
 veg_svy_info <- veg_svy_flt |> 
-  left_join(cam_trp_meta, by = c("plot.id", "point.id")) |> 
+  left_join(cam_trp_meta, by = c("plot.id" = "orig.plot.id", "point.id")) |> 
   mutate(
-  new.plot.id = case_when(
-    plot.type == "Reference Opening" ~ str_replace(plot.id, "RE", "RO"),
-    TRUE ~ plot.id
-    )) |> 
-  select(-plot.id) |> 
-  rename(plot.id = new.plot.id)
+    # Fix TO02 AD01 if it is mislabeled as Turbine Edge in camera_trap_metadata_2026.csv
+    plot.type = case_when(
+      plot.id == "TO02" ~ "Turbine Opening",
+      !is.na(meta.plot.type) ~ meta.plot.type,
+      str_detect(plot.id, "IF") ~ "Interior Forest",
+      str_detect(plot.id, "RE") ~ "Reference Edge",
+      str_detect(plot.id, "RO") ~ "Reference Opening",
+      str_detect(plot.id, "TE") ~ "Turbine Edge",
+      str_detect(plot.id, "TO") ~ "Turbine Opening"
+    ),
+    # Update RE -> RO only for Reference Opening plots, keeping TO01..TO16 untouched
+    plot.id = case_when(
+      plot.type == "Reference Opening" ~ str_replace(plot.id, "RE", "RO"),
+      TRUE ~ plot.id
+    )
+  ) |> 
+  select(-meta.plot.type)
 # View
 glimpse(veg_svy_info)
 
@@ -409,6 +412,9 @@ glimpse(full_cvr_plt_typ)
 full_cvr_plt_typ |> filter(is.na(plot.id))
 full_cvr_plt_typ |> filter(is.na(plot.type))
 
+# Check if anything is over 100%
+full_cvr_plt_typ |> filter(if_any(ends_with(".cvr"), ~ .x > 1))
+
 # ----------------------------------------------------------------------------
 # FLAGGED! Drop the surveyes of points where we did not collect data ---------
 # ----------------------------------------------------------------------------
@@ -467,6 +473,7 @@ glimpse(veg_pct_plt_dat)
 veg_pct_plt_dat |> count(plot.id) |>  print(n = Inf)
 veg_pct_plt_dat |> count(plot.type) |>  print(n = Inf)
 veg_pct_plt_dat |> filter(cvr.class == "No Vegetation") |> print(n = 100)
+veg_pct_plt_dat |> filter(plot.cvr > 1)
 
 # Make a plot of average cover at each plot type 
 veg_pct_plt <- veg_pct_plt_dat |> 
