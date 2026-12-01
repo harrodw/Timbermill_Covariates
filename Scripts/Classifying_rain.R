@@ -37,7 +37,7 @@ glimpse(weather)
 audio_dir <- "/media/will/Timbermill/Bird_Anuran_ARUs"
 
 # Output for the new training Data 
-out_dir <- "/home/will/NCSU/Data/BirdNet_Training/MinConf_025_Shiny/Rain"
+out_dir <- "/home/will/NCSU/Data/BirdNet_Validations/MinConf_025_Shiny/Rain"
 
 # Create a folder for each rain if it doesn't yet exisit
 if (!dir.exists(out_dir)) {
